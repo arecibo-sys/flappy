@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0014">
+<title>FLAPPY — Acid Techno Edition</title>
+<style>
+  :root {
+    --neon-cyan: #00f0ff;
+    --neon-magenta: #ff00aa;
+    --neon-green: #39ff14;
+    --neon-purple: #a855f7;
+    --bg-dark: #0a0014;
+    --bg-deeper: #050008;
+    --glass: rgba(255,255,255,0.06);
+    --glass-border: rgba(255,255,255,0.12);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body {
+    width:100%; height:100%; overflow:hidden;
+    background: var(--bg-deeper);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  #gameWrap {
+    position: relative;
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 30%, #1a0030 0%, var(--bg-dark) 50%, var(--bg-deeper) 100%);
+  }
+  canvas {
+    display: block;
+    border-radius: 16px;
+    box-shadow: 0 0 60px rgba(168,85,247,0.15), 0 0 120px rgba(0,240,255,0.08);
+  }
+
+  /* —— Overlay UI —— */
+  .overlay {
+    position: absolute;
+    top:0; left:0; width:100%; height:100%;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 10;
+    pointer-events: none;
+    padding: 20px;
+  }
+  .overlay.active { pointer-events: auto; }
+  .overlay.hidden { display: none; }
+
+  .glass-card {
+    background: var(--glass);
+    backdrop-filter: blur(20px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    border: 1px solid var(--glass-border);
+    border-radius: 24px;
+    padding: 32px 40px;
+    text-align: center;
+    max-width: 400px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
+    animation: cardIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes cardIn {
+    from { opacity:0; transform: translateY(20px) scale(0.95); }
+    to   { opacity:1; transform: translateY(0) scale(1); }
+  }
+  .title {
+    font-size: clamp(36px, 9vw, 64px);
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, var(--neon-cyan), var(--neon-magenta), var(--neon-purple));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 4px;
+    line-height: 1;
+  }
+  .subtitle {
+    font-size: clamp(11px, 2.5vw, 14px);
+    font-weight: 600;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--neon-cyan);
+    margin-bottom: 24px;
+    opacity: 0.8;
+  }
+  .score-display {
+    font-size: clamp(48px, 12vw, 80px);
+    font-weight: 900;
+    color: var(--neon-green);
+    text-shadow: 0 0 30px rgba(57,255,20,0.5);
+    line-height: 1;
+    margin: 8px 0;
+  }
+  .label {
+    font-size: 12px; font-weight: 600;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: rgba(255,255,255,0.5);
+    margin-bottom: 4px;
+  }
+  .best-row { display: flex; gap: 32px; justify-content: center; margin: 16px 0 24px; }
+  .best-item { display: flex; flex-direction: column; align-items: center; }
+  .best-val { font-size: 28px; font-weight: 800; color: var(--neon-cyan); }
+  .best-val.gold { color: #ffd700; text-shadow: 0 0 20px rgba(255,215,0,0.4); }
+  .instruction {
+    font-size: 15px; font-weight: 500;
+    color: rgba(255,255,255,0.7);
+    margin-top: 16px;
+    line-height: 1.5;
+  }
+  .key-hint {
+    display: inline-block;
+    padding: 3px 10px;
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    font-size: 12px; font-weight: 700;
+    color: var(--neon-cyan);
+    background: rgba(0,240,255,0.08);
+    margin: 0 2px;
+  }
+  .play-btn {
+    margin-top: 24px;
+    padding: 14px 48px;
+    font-size: 18px; font-weight: 800;
+    letter-spacing: 0.05em;
+    border: none; border-radius: 999px;
+    background: linear-gradient(135deg, var(--neon-magenta), var(--neon-purple));
+    color: white;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(255,0,170,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .play-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 28px rgba(255,0,170,0.5); }
+  .play-btn:active { transform: scale(0.97); }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; width: 100%;
+    display: flex; justify-content: center;
+    padding: 20px;
+    z-index: 5;
+    pointer-events: none;
+  }
+  #hudScore {
+    font-size: clamp(40px, 10vw, 64px);
+    font-weight: 900;
+    color: white;
+    text-shadow: 0 0 20px rgba(0,240,255,0.6), 0 2px 8px rgba(0,0,0,0.8);
+    line-height: 1;
+    opacity: 0.95;
+  }
+
+  /* Audio toggle */
+  #audioToggle {
+    position: absolute;
+    bottom: 16px; right: 16px;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    backdrop-filter: blur(10px);
+    color: var(--neon-cyan);
+    font-size: 18px;
+    cursor: pointer;
+    z-index: 8;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  #audioToggle:hover { background: rgba(0,240,255,0.15); }
+  #audioToggle.off { color: rgba(255,255,255,0.3); }
+
+  /* Loop debug (small, corner) */
+  #loopDebug {
+    position: absolute;
+    bottom: 16px; left: 16px;
+    font-size: 10px; font-family: 'SF Mono', monospace;
+    color: rgba(168,85,247,0.6);
+    z-index: 5;
+    pointer-events: none;
+    max-width: 200px;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <canvas id="game"></canvas>
+
+  <!-- HUD score (during play) -->
+  <div id="hud" class="hidden">
+    <div id="hudScore">0</div>
+  </div>
+
+  <!-- Start screen -->
+  <div id="startScreen" class="overlay active">
+    <div class="glass-card">
+      <div class="title">FLAPPY</div>
+      <div class="subtitle">Acid Techno Edition</div>
+      <div class="best-row">
+        <div class="best-item">
+          <div class="label">Best</div>
+          <div class="best-val gold" id="startBest">0</div>
+        </div>
+        <div class="best-item">
+          <div class="label">Plays</div>
+          <div class="best-val" id="startPlays">0</div>
+        </div>
+      </div>
+      <div class="instruction">
+        <span class="key-hint">Space</span> / <span class="key-hint">Click</span> / <span class="key-hint">Tap</span> to flap
+      </div>
+      <button class="play-btn" id="playBtn">PLAY</button>
+    </div>
+  </div>
+
+  <!-- Game over screen -->
+  <div id="gameOverScreen" class="overlay hidden">
+    <div class="glass-card">
+      <div class="label" style="margin-bottom:8px">Score</div>
+      <div class="score-display" id="finalScore">0</div>
+      <div class="best-row">
+        <div class="best-item">
+          <div class="label">Best</div>
+          <div class="best-val gold" id="gameOverBest">0</div>
+        </div>
+        <div class="best-item">
+          <div class="label">New?</div>
+          <div class="best-val" id="newBadge" style="font-size:18px">—</div>
+        </div>
+      </div>
+      <button class="play-btn" id="retryBtn">RETRY</button>
+    </div>
+  </div>
+
+  <button id="audioToggle" title="Toggle audio">♪</button>
+  <div id="loopDebug"></div>
+</div>
+
+<script>
+"use strict";
+
+// ═══════════════════════════════════════════════════════════
+// FLAPPY — Acid Techno Edition
+// Self-contained HTML5 canvas game with procedural soundtrack
+// and an agent loop for adaptive difficulty tuning.
+// ═══════════════════════════════════════════════════════════
+
+// ── Canvas setup ──
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let W = 0, H = 0, DPR = 1;
+
+ function resize() {
+ DPR = Math.min(window.devicePixelRatio || 1, 2);
+ const wrap = document.getElementById('gameWrap');
+ const maxW = 480;
+ const maxH = 800;
+ let cssW = Math.min(wrap.clientWidth, maxW);
+ let cssH = Math.min(wrap.clientHeight, maxH);
+ // Maintain portrait aspect: H/W = 16/9
+ const portraitRatio = 16 / 9;
+ if (cssH / cssW > portraitRatio) {
+   cssH = cssW * portraitRatio;
+ } else {
+   cssW = cssH / portraitRatio;
+ }
+  W = Math.floor(cssW);
+  H = Math.floor(cssH);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Game state ──
+const State = {
+  mode: 'title',        // 'title', 'playing', 'gameover'
+  score: 0,
+  best: parseInt(localStorage.getItem('flappy_best') || '0', 10),
+  plays: parseInt(localStorage.getItem('flappy_plays') || '0', 10),
+  bird: null,
+  pipes: [],
+  particles: [],
+  bgStars: [],
+  scrollX: 0,
+  pipeTimer: 0,
+  pipeInterval: 90,     // frames between pipes
+  pipeGap: 160,
+  pipeWidth: 70,
+  gravity: 0.45,
+  flapPower: -8.2,
+  scrollSpeed: 2.6,
+  frame: 0,
+  shake: 0,
+  flashAlpha: 0,
+  deathTimer: 0,
+};
+
+// ── Bird ──
+function createBird() {
+  return {
+    x: W * 0.28,
+    y: H * 0.45,
+    vy: 0,
+    radius: 16,
+    rotation: 0,
+    trail: [],
+    flapAnim: 0,
+  };
+}
+
+// ── Pipe ──
+function spawnPipe() {
+  const minTop = 60;
+  const maxTop = H - State.pipeGap - 120;
+  const topH = minTop + Math.random() * (maxTop - minTop);
+  State.pipes.push({
+    x: W + 20,
+    topH: topH,
+    bottomY: topH + State.pipeGap,
+    passed: false,
+    glowPhase: Math.random() * Math.PI * 2,
+  });
+}
+
+// ── Particles ──
+function spawnParticles(x, y, count, color, speed) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const s = speed * (0.5 + Math.random() * 0.8);
+    State.particles.push({
+      x, y,
+      vx: Math.cos(angle) * s,
+      vy: Math.sin(angle) * s,
+      life: 1,
+      decay: 0.02 + Math.random() * 0.03,
+      size: 2 + Math.random() * 3,
+      color,
+    });
+  }
+}
+
+// ── Background stars ──
+function initStars() {
+  State.bgStars = [];
+  for (let i = 0; i < 40; i++) {
+    State.bgStars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      size: 0.5 + Math.random() * 1.5,
+      speed: 0.1 + Math.random() * 0.3,
+      twinkle: Math.random() * Math.PI * 2,
+    });
+  }
+}
+initStars();
+
+// ── Input ──
+function flap() {
+  if (State.mode === 'title') return;
+  if (State.mode === 'gameover') return;
+  if (State.mode === 'playing') {
+    State.bird.vy = State.flapPower;
+    State.bird.flapAnim = 1;
+    spawnParticles(State.bird.x - 8, State.bird.y + 4, 5, '#00f0ff', 2);
+    Audio.playFlap();
+  }
+}
+
+function startGame() {
+  State.mode = 'playing';
+  State.score = 0;
+  State.bird = createBird();
+  State.pipes = [];
+  State.particles = [];
+  State.pipeTimer = 0;
+  State.scrollX = 0;
+  State.shake = 0;
+  State.flashAlpha = 0;
+  State.deathTimer = 0;
+  document.getElementById('startScreen').classList.add('hidden');
+  document.getElementById('startScreen').classList.remove('active');
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('gameOverScreen').classList.remove('active');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('hudScore').textContent = '0';
+  Audio.startMusic();
+}
+
+function gameOver() {
+  if (State.mode !== 'playing') return;
+  State.mode = 'gameover';
+  State.plays++;
+  localStorage.setItem('flappy_plays', String(State.plays));
+  const isNew = State.score > State.best;
+  if (isNew) {
+    State.best = State.score;
+    localStorage.setItem('flappy_best', String(State.best));
+  }
+  State.shake = 12;
+  State.flashAlpha = 0.6;
+  spawnParticles(State.bird.x, State.bird.y, 30, '#ff00aa', 5);
+  spawnParticles(State.bird.x, State.bird.y, 15, '#39ff14', 3);
+  Audio.playDeath();
+  Audio.stopMusic();
+
+  // Show game over screen after a short delay
+  setTimeout(() => {
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('finalScore').textContent = State.score;
+    document.getElementById('gameOverBest').textContent = State.best;
+    document.getElementById('newBadge').textContent = isNew ? 'YES!' : '—';
+    document.getElementById('newBadge').style.color = isNew ? '#39ff14' : 'rgba(255,255,255,0.3)';
+    document.getElementById('gameOverScreen').classList.remove('hidden');
+    document.getElementById('gameOverScreen').classList.add('active');
+  }, 800);
+}
+
+// Event listeners
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (State.mode === 'playing') flap();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') {
+    e.preventDefault();
+    if (State.mode === 'playing') flap();
+    else if (State.mode === 'title') startGame();
+    else if (State.mode === 'gameover' && !document.getElementById('gameOverScreen').classList.contains('hidden')) startGame();
+  }
+});
+
+document.getElementById('playBtn').addEventListener('click', startGame);
+document.getElementById('retryBtn').addEventListener('click', startGame);
+
+// Update start screen stats
+function updateStartStats() {
+  document.getElementById('startBest').textContent = State.best;
+  document.getElementById('startPlays').textContent = State.plays;
+}
+updateStartStats();
+
+// ── Audio toggle ──
+let audioEnabled = true;
+const audioToggleBtn = document.getElementById('audioToggle');
+audioToggleBtn.addEventListener('click', () => {
+  audioEnabled = !audioEnabled;
+  audioToggleBtn.textContent = audioEnabled ? '♪' : '♪̸';
+  audioToggleBtn.classList.toggle('off', !audioEnabled);
+  if (!audioEnabled) Audio.stopMusic();
+  else if (State.mode === 'playing') Audio.startMusic();
+});
+
+// ═══════════════════════════════════════════════════════════
+// AUDIO — Procedural Acid Techno Soundtrack
+// ═══════════════════════════════════════════════════════════
+const Audio = (() => {
+  let ctxA = null;
+  let musicGain = null;
+  let compressor = null;
+  let musicTimer = null;
+  let step = 0;
+  let isPlaying = false;
+
+  // 16-step patterns
+  const kickPat   = [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0];
+  const hatPat    = [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,1];
+  const snarePat  = [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0];
+  const acidPat   = [1,0,1,0, 0,1,0,1, 1,0,1,0, 0,1,1,0];
+  const subPat    = [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,1,0,0];
+
+  // Acid bassline notes (semitone offsets from root)
+  const acidNotes = [0, 0, 3, 0, 7, 0, 5, 3, 0, 0, 3, 0, 7, 5, 3, -2];
+  const rootFreq = 110; // A2
+
+  let intensity = 0; // 0..1, driven by game state
+
+  function init() {
+    if (ctxA) return;
+    ctxA = new (window.AudioContext || window.webkitAudioContext)();
+    compressor = ctxA.createDynamicsCompressor();
+    compressor.threshold.value = -10;
+    compressor.knee.value = 8;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.15;
+    compressor.connect(ctxA.destination);
+    musicGain = ctxA.createGain();
+    musicGain.gain.value = 0.35;
+    musicGain.connect(compressor);
+  }
+
+  function midiToFreq(semi) {
+    return rootFreq * Math.pow(2, semi / 12);
+  }
+
+  function playKick(time) {
+    const osc = ctxA.createOscillator();
+    const g = ctxA.createGain();
+    osc.frequency.setValueAtTime(120, time);
+    osc.frequency.exponentialRampToValueAtTime(40, time + 0.12);
+    g.gain.setValueAtTime(0.9, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+    osc.connect(g); g.connect(musicGain);
+    osc.start(time); osc.stop(time + 0.2);
+  }
+
+  function playHat(time) {
+    const bufSize = ctxA.sampleRate * 0.05;
+    const buf = ctxA.createBuffer(1, bufSize, ctxA.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
+    const src = ctxA.createBufferSource();
+    src.buffer = buf;
+    const hp = ctxA.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 7000;
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0.15, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+    src.connect(hp); hp.connect(g); g.connect(musicGain);
+    src.start(time); src.stop(time + 0.05);
+  }
+
+  function playSnare(time) {
+    const bufSize = ctxA.sampleRate * 0.15;
+    const buf = ctxA.createBuffer(1, bufSize, ctxA.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const src = ctxA.createBufferSource();
+    src.buffer = buf;
+    const bp = ctxA.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8;
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0.3, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+    src.connect(bp); bp.connect(g); g.connect(musicGain);
+    src.start(time); src.stop(time + 0.15);
+  }
+
+  function playAcid(time, semi) {
+    const freq = midiToFreq(semi);
+    const osc = ctxA.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+    const filter = ctxA.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(800 + intensity * 2000, time);
+    filter.frequency.exponentialRampToValueAtTime(200, time + 0.15);
+    filter.Q.value = 8 + intensity * 8;
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(0.18 + intensity * 0.08, time + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+    osc.connect(filter); filter.connect(g); g.connect(musicGain);
+    osc.start(time); osc.stop(time + 0.2);
+  }
+
+  function playSub(time, semi) {
+    const freq = midiToFreq(semi - 12);
+    const osc = ctxA.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(0.25, time + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.3);
+    osc.connect(g); g.connect(musicGain);
+    osc.start(time); osc.stop(time + 0.35);
+  }
+
+  function scheduleStep(s) {
+    const bpm = 138 + intensity * 12;
+    const stepDur = 60 / bpm / 4; // 16th note
+    const time = ctxA.currentTime + 0.05;
+
+    const idx = s % 16;
+    if (kickPat[idx])  playKick(time);
+    if (hatPat[idx])   playHat(time);
+    if (snarePat[idx]) playSnare(time);
+    if (acidPat[idx])  playAcid(time, acidNotes[idx]);
+    if (subPat[idx])   playSub(time, acidNotes[idx]);
+
+    // Schedule next step
+    musicTimer = setTimeout(() => {
+      if (!isPlaying) return;
+      step++;
+      scheduleStep(step);
+    }, stepDur * 1000);
+  }
+
+  function startMusic() {
+    if (!audioEnabled) return;
+    init();
+    if (ctxA.state === 'suspended') ctxA.resume();
+    if (isPlaying) return;
+    isPlaying = true;
+    step = 0;
+    scheduleStep(0);
+  }
+
+  function stopMusic() {
+    isPlaying = false;
+    if (musicTimer) { clearTimeout(musicTimer); musicTimer = null; }
+  }
+
+  function setIntensity(v) {
+    intensity = Math.max(0, Math.min(1, v));
+  }
+
+  // SFX
+  function playFlap() {
+    if (!audioEnabled || !ctxA) {
+      if (audioEnabled) init();
+      if (!ctxA) return;
+    }
+    const t = ctxA.currentTime;
+    const osc = ctxA.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(500, t);
+    osc.frequency.exponentialRampToValueAtTime(200, t + 0.08);
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    osc.connect(g); g.connect(compressor || ctxA.destination);
+    osc.start(t); osc.stop(t + 0.1);
+  }
+
+  function playScore() {
+    if (!audioEnabled || !ctxA) return;
+    const t = ctxA.currentTime;
+    [0, 7, 12].forEach((semi, i) => {
+      const osc = ctxA.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = 440 * Math.pow(2, semi / 12);
+      const g = ctxA.createGain();
+      const st = t + i * 0.04;
+      g.gain.setValueAtTime(0, st);
+      g.gain.linearRampToValueAtTime(0.15, st + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.15);
+      osc.connect(g); g.connect(compressor || ctxA.destination);
+      osc.start(st); osc.stop(st + 0.16);
+    });
+  }
+
+  function playDeath() {
+    if (!audioEnabled || !ctxA) return;
+    const t = ctxA.currentTime;
+    const osc = ctxA.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(300, t);
+    osc.frequency.exponentialRampToValueAtTime(30, t + 0.5);
+    const filter = ctxA.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 400;
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    osc.connect(filter); filter.connect(g); g.connect(compressor || ctxA.destination);
+    osc.start(t); osc.stop(t + 0.55);
+
+    // Noise burst
+    const bufSize = ctxA.sampleRate * 0.3;
+    const buf = ctxA.createBuffer(1, bufSize, ctxA.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+    const src = ctxA.createBufferSource();
+    src.buffer = buf;
+    const ng = ctxA.createGain();
+    ng.gain.setValueAtTime(0.2, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    src.connect(ng); ng.connect(compressor || ctxA.destination);
+    src.start(t); src.stop(t + 0.3);
+  }
+
+  return { startMusic, stopMusic, setIntensity, playFlap, playScore, playDeath };
+})();
+
+// ═══════════════════════════════════════════════════════════
+// AGENT LOOP — Adaptive Difficulty Tuning
+// Observe → Plan → Act → Evaluate (per loop skill)
+// ═══════════════════════════════════════════════════════════
+const GameLoop = {
+  enabled: true,
+  intervalMs: 3000,
+  lastRun: 0,
+  metrics: { deaths: 0, totalScore: 0, runs: 0, recentDeaths: [], lastAdjust: '' },
+};
+
+function observe() {
+  return {
+    score: State.score,
+    mode: State.mode,
+    pipeGap: State.pipeGap,
+    scrollSpeed: State.scrollSpeed,
+    pipeInterval: State.pipeInterval,
+    plays: State.plays,
+    best: State.best,
+    intensity: Audio.intensity || 0,
+  };
+}
+
+function plan(obs) {
+  const actions = [];
+  if (obs.mode !== 'playing' && obs.mode !== 'title') return actions;
+
+  // If player is struggling (low best, many plays), widen gap slightly
+  if (obs.plays > 3 && obs.best < 5) {
+    actions.push({ type: 'widenGap', reason: 'player struggling, best<5 after 3+ plays' });
+  }
+  // If player is doing well (score > 10), tighten gap and speed up
+  if (obs.score > 10) {
+    actions.push({ type: 'tightenGap', reason: 'score>10, increase challenge' });
+  }
+  if (obs.score > 20) {
+    actions.push({ type: 'speedUp', reason: 'score>20, increase scroll speed' });
+  }
+  // If score > 5, ramp music intensity
+  if (obs.score > 5) {
+    actions.push({ type: 'raiseIntensity', reason: 'score>5, ramp music' });
+  }
+  // Cap difficulty
+  if (obs.pipeGap < 120) {
+    actions.push({ type: 'floorGap', reason: 'gap too small, floor at 120' });
+  }
+  if (obs.scrollSpeed > 4.0) {
+    actions.push({ type: 'capSpeed', reason: 'speed capped at 4.0' });
+  }
+  return actions;
+}
+
+function act(actions) {
+  const results = [];
+  for (const a of actions) {
+    switch (a.type) {
+      case 'widenGap':
+        State.pipeGap = Math.min(180, State.pipeGap + 8);
+        results.push('gap→' + State.pipeGap);
+        break;
+      case 'tightenGap':
+        State.pipeGap = Math.max(120, State.pipeGap - 2);
+        results.push('gap→' + State.pipeGap);
+        break;
+      case 'speedUp':
+        State.scrollSpeed = Math.min(4.0, State.scrollSpeed + 0.1);
+        results.push('speed→' + State.scrollSpeed.toFixed(1));
+        break;
+      case 'raiseIntensity':
+        Audio.setIntensity(Math.min(1, (State.score - 5) / 20));
+        results.push('intensity→' + Audio.intensity.toFixed(2));
+        break;
+      case 'floorGap':
+        State.pipeGap = 120;
+        results.push('gap floored at 120');
+        break;
+      case 'capSpeed':
+        State.scrollSpeed = 4.0;
+        results.push('speed capped at 4.0');
+        break;
+    }
+  }
+  GameLoop.metrics.lastAdjust = results.join('; ') || '—';
+  return results;
+}
+
+function evaluate(obs, actions, results) {
+  // Log to debug panel
+  const dbg = document.getElementById('loopDebug');
+  if (dbg) {
+    dbg.textContent = 'LOOP obs: score=' + obs.score + ' gap=' + obs.pipeGap.toFixed(0) +
+      ' spd=' + obs.scrollSpeed.toFixed(1) + '\n' +
+      'actions: ' + (results.length ? GameLoop.metrics.lastAdjust : 'idle');
+  }
+}
+
+function runGameLoop(now) {
+  if (!GameLoop.enabled) return;
+  if (now - GameLoop.lastRun < GameLoop.intervalMs) return;
+  GameLoop.lastRun = now;
+  const obs = observe();
+  const actions = plan(obs);
+  const results = actions.length ? act(actions) : [];
+  evaluate(obs, actions, results);
+}
+
+// Expose for debugging
+window.FLAPPY = { State, GameLoop, observe, plan, act, runGameLoop, Audio };
+
+// ═══════════════════════════════════════════════════════════
+// UPDATE & RENDER
+// ═══════════════════════════════════════════════════════════
+
+function update() {
+  State.frame++;
+
+  // Background stars
+  for (const s of State.bgStars) {
+    s.x -= s.speed * (State.mode === 'playing' ? 1 : 0.3);
+    s.twinkle += 0.02;
+    if (s.x < 0) { s.x = W; s.y = Math.random() * H; }
+  }
+
+  if (State.mode === 'playing') {
+    State.scrollX += State.scrollSpeed;
+
+    // Bird physics
+    const b = State.bird;
+    b.vy += State.gravity;
+    b.y += b.vy;
+    b.rotation = Math.max(-0.5, Math.min(1.4, b.vy * 0.08));
+    b.flapAnim *= 0.85;
+
+    // Trail
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > 12) b.trail.shift();
+
+    // Pipes
+    State.pipeTimer++;
+    if (State.pipeTimer >= State.pipeInterval) {
+      State.pipeTimer = 0;
+      spawnPipe();
+    }
+    for (let i = State.pipes.length - 1; i >= 0; i--) {
+      const p = State.pipes[i];
+      p.x -= State.scrollSpeed;
+      p.glowPhase += 0.05;
+      // Score
+      if (!p.passed && p.x + State.pipeWidth < b.x) {
+        p.passed = true;
+        State.score++;
+        document.getElementById('hudScore').textContent = State.score;
+        spawnParticles(b.x, b.y, 8, '#39ff14', 3);
+        Audio.playScore();
+      }
+      // Collision
+      const bx = b.x, by = b.y, br = b.radius - 2;
+      if (bx + br > p.x && bx - br < p.x + State.pipeWidth) {
+        if (by - br < p.topH || by + br > p.bottomY) {
+          gameOver();
+        }
+      }
+      // Remove off-screen
+      if (p.x + State.pipeWidth < -10) State.pipes.splice(i, 1);
+    }
+
+    // Ceiling / floor
+    if (b.y - b.radius < 0) { b.y = b.radius; b.vy = 0; }
+    if (b.y + b.radius > H) { gameOver(); }
+
+    // Particles
+    for (let i = State.particles.length - 1; i >= 0; i--) {
+      const p = State.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.15;
+      p.life -= p.decay;
+      if (p.life <= 0) State.particles.splice(i, 1);
+    }
+
+    // Shake & flash
+    State.shake *= 0.85;
+    State.flashAlpha *= 0.9;
+
+    // Agent loop
+    runGameLoop(performance.now());
+  } else if (State.mode === 'gameover') {
+    // Bird falls
+    if (State.bird) {
+      State.bird.vy += State.gravity * 0.5;
+      State.bird.y += State.bird.vy;
+      State.bird.rotation = Math.min(1.57, State.bird.rotation + 0.05);
+    }
+    State.shake *= 0.85;
+    State.flashAlpha *= 0.9;
+  } else if (State.mode === 'title') {
+    // Idle bird bob
+    if (!State.bird) State.bird = createBird();
+    State.bird.y = H * 0.45 + Math.sin(State.frame * 0.05) * 15;
+    State.bird.rotation = Math.sin(State.frame * 0.05) * 0.15;
+  }
+}
+
+// ── Rendering helpers ──
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawBackground() {
+  // Gradient sky
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0a0014');
+  grad.addColorStop(0.5, '#150028');
+  grad.addColorStop(1, '#0a0014');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Stars
+  for (const s of State.bgStars) {
+    const a = 0.3 + Math.sin(s.twinkle) * 0.3;
+    ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Distant grid horizon
+  ctx.strokeStyle = 'rgba(168,85,247,0.08)';
+  ctx.lineWidth = 1;
+  const gridOffset = (State.scrollX * 0.3) % 40;
+  for (let i = -1; i < W / 40 + 1; i++) {
+    const x = i * 40 - gridOffset;
+    ctx.beginPath();
+    ctx.moveTo(x, H * 0.7);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  for (let j = 0; j < 5; j++) {
+    const y = H * 0.7 + j * j * 8;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+}
+
+function drawBird() {
+  if (!State.bird) return;
+  const b = State.bird;
+
+  // Trail
+  for (let i = 0; i < b.trail.length; i++) {
+    const t = b.trail[i];
+    const a = (i / b.trail.length) * 0.3;
+    ctx.fillStyle = 'rgba(0,240,255,' + a.toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, b.radius * (i / b.trail.length) * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.rotation);
+
+  // Glow
+  ctx.shadowColor = '#00f0ff';
+  ctx.shadowBlur = 20;
+
+  // Body — neon orb
+  const grad = ctx.createRadialGradient(-4, -4, 2, 0, 0, b.radius);
+  grad.addColorStop(0, '#7df9ff');
+  grad.addColorStop(0.6, '#00f0ff');
+  grad.addColorStop(1, '#0080a0');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+
+  // Wing
+  const wingY = -2 + b.flapAnim * 8;
+  ctx.fillStyle = 'rgba(255,0,170,0.7)';
+  ctx.beginPath();
+  ctx.ellipse(-4, wingY, 10, 6 + b.flapAnim * 4, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(7, -5, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0a0014';
+  ctx.beginPath();
+  ctx.arc(8, -5, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Beak
+  ctx.fillStyle = '#39ff14';
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(18, -2);
+  ctx.lineTo(18, 2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawPipes() {
+  for (const p of State.pipes) {
+    const glow = 0.5 + Math.sin(p.glowPhase) * 0.2;
+
+    // Top pipe
+    ctx.shadowColor = '#a855f7';
+    ctx.shadowBlur = 15 * glow;
+    const gradT = ctx.createLinearGradient(p.x, 0, p.x + State.pipeWidth, 0);
+    gradT.addColorStop(0, '#2d1b4e');
+    gradT.addColorStop(0.5, '#a855f7');
+    gradT.addColorStop(1, '#2d1b4e');
+    ctx.fillStyle = gradT;
+    roundRect(p.x, 0, State.pipeWidth, p.topH - 20, 8);
+    ctx.fill();
+    // Cap
+    ctx.fillStyle = '#c084fc';
+    roundRect(p.x - 4, p.topH - 20, State.pipeWidth + 8, 20, 6);
+    ctx.fill();
+
+    // Bottom pipe
+    ctx.shadowColor = '#ff00aa';
+    ctx.shadowBlur = 15 * glow;
+    const gradB = ctx.createLinearGradient(p.x, 0, p.x + State.pipeWidth, 0);
+    gradB.addColorStop(0, '#4e1b3a');
+    gradB.addColorStop(0.5, '#ff00aa');
+    gradB.addColorStop(1, '#4e1b3a');
+    ctx.fillStyle = gradB;
+    roundRect(p.x, p.bottomY + 20, State.pipeWidth, H - p.bottomY - 20, 8);
+    ctx.fill();
+    // Cap
+    ctx.fillStyle = '#ff5cc8';
+    roundRect(p.x - 4, p.bottomY, State.pipeWidth + 8, 20, 6);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+
+    // Neon edge
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.15 * glow).toFixed(2) + ')';
+    ctx.lineWidth = 2;
+    roundRect(p.x, 0, State.pipeWidth, p.topH - 20, 8);
+    ctx.stroke();
+    roundRect(p.x, p.bottomY + 20, State.pipeWidth, H - p.bottomY - 20, 8);
+    ctx.stroke();
+  }
+}
+
+function drawParticles() {
+  for (const p of State.particles) {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+}
+
+function drawGround() {
+  // Neon ground line
+  const grad = ctx.createLinearGradient(0, H - 4, 0, H);
+  grad.addColorStop(0, 'rgba(0,240,255,0.6)');
+  grad.addColorStop(1, 'rgba(0,240,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, H - 4, W, 4);
+
+  // Moving ground texture
+  ctx.strokeStyle = 'rgba(0,240,255,0.2)';
+  ctx.lineWidth = 1;
+  const off = State.scrollX % 30;
+  for (let i = -1; i < W / 30 + 1; i++) {
+    const x = i * 30 - off;
+    ctx.beginPath();
+    ctx.moveTo(x, H - 4);
+    ctx.lineTo(x + 15, H);
+    ctx.stroke();
+  }
+}
+
+function render() {
+  ctx.save();
+
+  // Shake
+  if (State.shake > 0.1) {
+    ctx.translate(
+      (Math.random() - 0.5) * State.shake,
+      (Math.random() - 0.5) * State.shake
+    );
+  }
+
+  drawBackground();
+  drawPipes();
+  drawBird();
+  drawParticles();
+  drawGround();
+
+  // Flash
+  if (State.flashAlpha > 0.01) {
+    ctx.fillStyle = 'rgba(255,0,170,' + State.flashAlpha.toFixed(2) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  ctx.restore();
+}
+
+// ── Main loop ──
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+// Start
+State.bird = createBird();
+loop();
+
+// Resume audio context on first interaction
+document.addEventListener('pointerdown', () => {
+  if (audioEnabled && State.mode === 'title') {
+    Audio.init && Audio.init();
+  }
+}, { once: true });
+
+</script>
+</body>
+</html>
